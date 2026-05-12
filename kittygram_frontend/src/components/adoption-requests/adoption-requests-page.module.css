@@ -1,0 +1,23 @@
+.content {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 0 20px;
+  position: relative;
+}
+
+.return_btn {
+  position: fixed;
+  top: 100px;
+  left: 20px;
+}
+
+.requests_list {
+  margin-top: 20px;
+}
+
+@media (max-width: 768px) {
+  .return_btn {
+    position: static;
+    margin-bottom: 20px;
+  }
+}
