@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import models, transaction
 from rest_framework import viewsets, status, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -12,17 +12,19 @@ from .serializers import (
     AdoptionRequestSerializer, AdoptionRequestCreateSerializer,
     AdoptionRequestStatusSerializer
 )
+from .permissions import IsOwnerOrReadOnly
+from rest_framework.permissions import IsAuthenticated 
 
 class CatViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticatedOrReadOnly]
-    queryset = Cat.objects.all()
+    permission_classes = [IsAuthenticatedOrReadOnly, IsOwnerOrReadOnly]
+    queryset = Cat.objects.select_related('owner').prefetch_related('achievements')
     serializer_class = CatSerializer
     pagination_class = PageNumberPagination 
 
     def perform_create(self, serializer):
-        serializer.save()
+        serializer.save(owner=self.request.user)
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])  # ← ДОБАВЛЕНО!
     def adopt(self, request, pk=None):
         cat = self.get_object()
 
@@ -72,22 +74,38 @@ class AdoptionRequestViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         user = self.request.user
-        # Администратор видит все заявки
         if user.is_staff or user.is_superuser:
-            return AdoptionRequest.objects.all()
-        # Обычный пользователь видит только свои заявки и заявки на своих котов
-        return AdoptionRequest.objects.filter(
+            return AdoptionRequest.objects.select_related(
+                'cat',
+                'applicant',
+                'cat__owner'
+            )
+        return AdoptionRequest.objects.select_related(
+            'cat',
+            'applicant',
+            'cat__owner'
+        ).filter(
             models.Q(applicant=user) | models.Q(cat__owner=user)
         )
     
     def get_permissions(self):
+        # ✅ ИСПРАВЛЕНО: создавать заявку может любой авторизованный пользователь
         if self.action in ['create']:
             return [permissions.IsAuthenticated()]
+        
+        # Одобрять/отклонять могут только владелец кота или админ
+        elif self.action in ['approve', 'reject']:
+            return [permissions.IsAuthenticated()]
+        
+        # Редактировать/удалять может только админ
         elif self.action in ['update', 'partial_update', 'destroy']:
             return [permissions.IsAdminUser()]
+        
+        # Остальное доступно авторизованным
         return [permissions.IsAuthenticated()]
-    
+
     @action(detail=True, methods=['patch'])
+    @transaction.atomic
     def approve(self, request, pk=None):
         adoption_request = self.get_object()
 

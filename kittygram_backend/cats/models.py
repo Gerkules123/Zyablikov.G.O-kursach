@@ -1,5 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
+from django.utils import timezone
 
 User = get_user_model()
 
@@ -12,7 +14,12 @@ class Achievement(models.Model):
 class Cat(models.Model):
     name = models.CharField(max_length=16)
     color = models.CharField(max_length=16)
-    birth_year = models.IntegerField()
+    birth_year = models.IntegerField(
+        validators=[
+            MinValueValidator(1900),
+            MaxValueValidator(timezone.now().year)
+        ]
+    )
     owner = models.ForeignKey(
         User, related_name='cats', 
         on_delete=models.CASCADE

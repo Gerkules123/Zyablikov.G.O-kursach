@@ -1,5 +1,6 @@
 import base64
 import datetime as dt
+from django.utils import timezone
 
 import webcolors
 from django.core.files.base import ContentFile
@@ -31,9 +32,20 @@ class AchievementSerializer(serializers.ModelSerializer):
 class Base64ImageField(serializers.ImageField):
     def to_internal_value(self, data):
         if isinstance(data, str) and data.startswith('data:image'):
-            format, imgstr = data.split(';base64,')
-            ext = format.split('/')[-1]
-            data = ContentFile(base64.b64decode(imgstr), name='temp.' + ext)
+            try:
+                format, imgstr = data.split(';base64,')
+                ext = format.split('/')[-1]
+
+                data = ContentFile(
+                    base64.b64decode(imgstr),
+                    name='temp.' + ext
+                )
+
+            except Exception:
+                raise serializers.ValidationError(
+                    'Некорректное изображение'
+                )
+
         return super().to_internal_value(data)
 
 
@@ -64,7 +76,7 @@ class CatSerializer(serializers.ModelSerializer):
         return rep
 
     def get_age(self, obj):
-        return dt.datetime.now().year - obj.birth_year
+        return timezone.now().year - obj.birth_year
 
     def create(self, validated_data):
         achievements = validated_data.pop('achievements', [])
@@ -125,7 +137,7 @@ class AdoptionRequestCreateSerializer(serializers.ModelSerializer):
     def validate(self, data):
         user = self.context['request'].user
         cat = data['cat']
-        if AdoptionRequest.objects.filter(applicant=user, cat=cat, status='pending').exists():
+        if AdoptionRequest.objects.filter(applicant=user, cat=cat).exists():
             raise serializers.ValidationError('У вас уже есть активная заявка на этого кота')
         return data
 
